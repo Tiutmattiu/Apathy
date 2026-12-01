@@ -4301,7 +4301,7 @@ async function selectiveInvitePost(action,data){
 function selectiveInviteScreen(message=''){
  const m=appShell();m.append(el('h1','','研究問卷'));const section=el('section','summary');m.append(section);
  if(selectiveInvite.blocked){
-  section.append(el('h2','','等待研究人員批准'),el('p','','答案已保存，請等待研究人員核對。毋須更改答案。'),btn('檢查批准狀態',()=>selectiveInviteRefresh(),'primary'));
+  section.append(el('h2','','問卷已結束'),el('p','','您目前未符合本研究的篩選標準，已填寫的答案已保存。感謝您抽空參與。'));
  }else{
   section.append(el('h2','','確認聯絡電話'),el('p','',`這份問卷發給 ${selectiveInvite.maskedPhone||'指定參加者'}。請輸入完整電話以確認。`));
   const label=el('label','','完整聯絡電話'),input=el('input');input.type='tel';input.autocomplete='tel';label.append(input);section.append(label);
@@ -4344,12 +4344,6 @@ async function selectiveInviteStart(token){
  const m=appShell();m.append(el('p','','正在讀取問卷連結……'));
  try{QL.boundLink(location.href,selectiveInvite.token);const result=await selectiveInvitePost('invite_open',{token:selectiveInvite.token});selectiveInvite.maskedPhone=String(result.masked_phone||'');selectiveInviteScreen();}
  catch(error){selectiveInviteScreen(error.message||'連結未能開啟，請重試。');}
-}
-async function selectiveInviteRefresh(){
- if(ST.submitting)return;clearTimeout(selectiveAdvanceTimer);selectiveAdvanceTimer=null;ST.submitting=true;
- try{const result=await selectiveInvitePost('invite_open',{token:selectiveInvite.token,phone:selectiveInvite.phone});selectiveInviteApply(result);}
- catch(error){ST.error=error.message||'未能確認批准，請重試。';}
- finally{ST.submitting=false;player();}
 }
 async function selectiveInviteCheckpoint(scale,nextStep){
  if(ST.submitting)return;
@@ -4402,27 +4396,7 @@ function questionnaireLinkBuilder(){
  },'secondary');
  section.insertBefore(fullHc,cohortLabel.nextSibling);
  section.append(create,result,btn('複製連結',async()=>{if(!result.value)return;try{await navigator.clipboard.writeText(result.value);error.textContent='連結已複製。';}catch{result.focus();result.select();error.textContent='請複製上方連結。';}},'linkbtn'),error);m.append(section);
- const approval=el('section','summary');approval.append(el('h2','','核對並批准繼續'));
- const link=el('input');link.type='url';const linkLabel=el('label','','參加者問卷連結');linkLabel.append(link);approval.append(linkLabel);
- const status=el('div','result');let reviewed=null,working=false;
- const token=()=>{const url=new URL(link.value);const value=url.searchParams.get('invite');if(!value)throw Error('請貼上指定參加者問卷連結。');return value;};
- const inspect=btn('查看待批資料',async()=>{
-  if(working)return;working=true;inspect.disabled=true;allow.disabled=true;reviewed=null;
-  try{
-   const selectedToken=token(),response=await selectiveInvitePost('staff_invite_status',{access:access(),request_id:uuid(),data:{token:selectedToken}});
-   if(!Number.isInteger(response.revision))throw Error('未收到有效版本，請重新核對。');
-   reviewed={token:selectedToken,revision:response.revision};
-   const reasons=response.blocked?.reasons||[];
-   status.textContent=(response.masked_phone||'指定參加者')+'：'+(response.blocked?'等待批准':'目前沒有待批准項目')+reasons.map(r=>'；'+r.domain+'：'+r.score+'（'+r.rule+'）').join('');
-   allow.disabled=!response.blocked;
-  }catch(e){status.textContent=e.message||'未能讀取資料。';}finally{working=false;inspect.disabled=false;}
- },'secondary');
- const allow=btn('批准繼續',async()=>{
-  if(working||!reviewed)return;working=true;allow.disabled=true;inspect.disabled=true;
-  try{if(token()!==reviewed.token)throw Error('連結已改變，請重新核對。');await selectiveInvitePost('staff_invite_allow',{access:access(),request_id:uuid(),data:reviewed});status.textContent='已批准。請參加者在原連結檢查批准狀態後繼續。';reviewed=null;}
-  catch(e){status.textContent=e.message||'批准未完成，請重新核對。';reviewed=null;}
-  finally{working=false;inspect.disabled=false;}
- },'primary');allow.disabled=true;link.oninput=()=>{reviewed=null;allow.disabled=true;status.textContent='';};approval.append(inspect,status,allow);m.append(approval);
+
 }
 function selectiveStart(){
  try{

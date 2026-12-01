@@ -4209,10 +4209,11 @@ function selectivePageComplete(pg){
  if(pg.key==='contact_phone'){try{QL.identity({participant_name:'check',age_years:1,gender:'M',contact_phone:value});return true;}catch{return false;}}
  return value!=='';
 }
-function selectiveNext(){
+function selectiveNext(renderedPage){
  if(ST.submitting||selectiveInvite?.blocked||selectiveInvite&&!selectiveInvite.verified)return;
- clearTimeout(selectiveAdvanceTimer);selectiveAdvanceTimer=null;
  const pages=selectivePages(),pg=pages[ST.step];
+ if(!pg||renderedPage&&(pg.key!==renderedPage.key||pg.kind!==renderedPage.kind))return;
+ clearTimeout(selectiveAdvanceTimer);selectiveAdvanceTimer=null;
  if(!selectivePageComplete(pg)){ST.error='請完成目前這一題。';return player();}
  if(pg.kind==='selectiveSummary')return selectiveSubmit();
  const nextStep=selectiveApplicableStep(pages,ST.step+1,1),next=pages[nextStep];
@@ -4220,10 +4221,24 @@ function selectiveNext(){
  ST.step=Math.min(nextStep,pages.length-1);ST.error='';saveDraft();player();
 }
 function selectiveChoose(pg,value){
- if(selectiveAdvanceTimer||ST.submitting||selectiveInvite?.blocked)return;
+ if(ST.submitting||selectiveInvite?.blocked)return;
+ const current=selectivePages()[ST.step];
+ if(current?.key!==pg.key)return;
  selectiveEdit(pg.key,value);
  if(Number(value)===0)QL.pages(selectiveSelection,B).filter(p=>p.when===pg.key).forEach(p=>set(p.key,null));
- ST.error='';selectiveAdvanceTimer=setTimeout(selectiveNext,180);
+ ST.error='';
+ const question=ROOT.querySelector('.question');
+ question?.querySelector('.error')?.remove();
+ question?.querySelectorAll('.options button').forEach((choice,index)=>{
+  const selected=sameValue(pg.options[index]?.value,value);
+  choice.classList.toggle('selected',selected);
+  choice.setAttribute('aria-pressed',String(selected));
+ });
+ clearTimeout(selectiveAdvanceTimer);
+ selectiveAdvanceTimer=setTimeout(()=>{
+  selectiveAdvanceTimer=null;
+  selectiveNext(pg);
+ },180);
 }
 function selectivePlayer(){
  if(selectiveInvite&&(!selectiveInvite.verified||selectiveInvite.blocked))return selectiveInviteScreen();
@@ -4246,11 +4261,20 @@ function selectivePlayer(){
  if(pg.examples)body.append(el('p','context','您填寫的例子：'+pg.examples.map(k=>val(k)||'').join('、')));
  if(pg.kind==='selectiveSummary')body.append(el('p','','所選問卷已完成。請檢查並提交。'));
  else if(pg.kind==='pdiItem')renderPdiItem(pg,body);
- else if(pg.options){const choices=el('div','options');pg.options.forEach(o=>choices.append(btn(o.label,()=>selectiveChoose(pg,o.value),'choice'+(sameValue(val(pg.key),o.value)?' selected':''))));body.append(choices);}
+ else if(pg.options){
+  const choices=el('div','options');
+  pg.options.forEach(option=>{
+   const selected=sameValue(val(pg.key),option.value);
+   const choice=btn(option.label,()=>selectiveChoose(pg,option.value),'choice'+(selected?' selected':''));
+   choice.setAttribute('aria-pressed',String(selected));
+   choices.append(choice);
+  });
+  body.append(choices);
+ }
  else{
   const input=el('input','text');input.type=pg.inputType||'text';input.value=val(pg.key)??'';
   if(pg.key==='age_years'){input.min='1';input.max='120';input.step='1';input.inputMode='numeric';}
-  input.oninput=()=>selectiveEdit(pg.key,input.value);input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();selectiveNext();}};body.append(input);
+  input.oninput=()=>selectiveEdit(pg.key,input.value);input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();selectiveNext(pg);}};body.append(input);
  }
  if(ST.error)body.append(el('div','error',ST.error));
  const actions=el('div','submitbar'),previous=selectiveApplicableStep(pages,ST.step-1,-1);
@@ -4258,7 +4282,7 @@ function selectivePlayer(){
   clearTimeout(selectiveAdvanceTimer);selectiveAdvanceTimer=null;
   ST.step=previous;ST.error='';saveDraft();player();
  },'linkbtn'));
- actions.append(btn(pg.kind==='selectiveSummary'?'檢查並提交':'下一題',selectiveNext,'primary'));body.append(actions);
+ actions.append(btn(pg.kind==='selectiveSummary'?'檢查並提交':'下一題',()=>selectiveNext(pg),'primary'));body.append(actions);
  if(ST.submitting){actions.querySelectorAll('button').forEach(b=>b.disabled=true);body.append(el('p','hint','正在提交，請勿關閉或重新整理此頁。'));}
 }
 async function selectiveSubmit(){
@@ -4344,6 +4368,16 @@ async function selectiveInviteStart(token){
  const m=appShell();m.append(el('p','','正在讀取問卷連結……'));
  try{QL.boundLink(location.href,selectiveInvite.token);const result=await selectiveInvitePost('invite_open',{token:selectiveInvite.token});selectiveInvite.maskedPhone=String(result.masked_phone||'');selectiveInviteScreen();}
  catch(error){selectiveInviteScreen(error.message||'連結未能開啟，請重試。');}
+}
+async function selectiveInviteRefresh(){
+ if(ST.submitting||!selectiveInvite?.verified)return;
+ clearTimeout(selectiveAdvanceTimer);selectiveAdvanceTimer=null;
+ ST.submitting=true;ST.error='';player();
+ try{
+  const result=await selectiveInvitePost('invite_open',{token:selectiveInvite.token,phone:selectiveInvite.phone});
+  selectiveInviteApply(result);
+ }catch(error){ST.error=error.message||'未能讀取保存進度，請重試。';}
+ finally{ST.submitting=false;player();}
 }
 async function selectiveInviteCheckpoint(scale,nextStep){
  if(ST.submitting)return;

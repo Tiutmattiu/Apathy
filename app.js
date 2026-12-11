@@ -4217,7 +4217,7 @@ function selectiveNext(renderedPage){
  if(!selectivePageComplete(pg)){ST.error='請完成目前這一題。';return player();}
  if(pg.kind==='selectiveSummary')return selectiveSubmit();
  const nextStep=selectiveApplicableStep(pages,ST.step+1,1),next=pages[nextStep];
- if(selectiveInvite&&['hads','sas','quiprs'].includes(pg.questionnaire)&&next?.questionnaire!==pg.questionnaire)return selectiveInviteCheckpoint(pg.questionnaire,nextStep);
+ if(selectiveInvite&&selectiveInvite.gates.includes(pg.questionnaire)&&next?.questionnaire!==pg.questionnaire)return selectiveInviteCheckpoint(pg.questionnaire,nextStep);
  ST.step=Math.min(nextStep,pages.length-1);ST.error='';saveDraft();player();
 }
 function selectiveChoose(pg,value){
@@ -4349,6 +4349,7 @@ function selectiveInviteApply(result){
  const checkpoint=result.checkpoint||{},savedAnswers=checkpoint.answers&&typeof checkpoint.answers==='object'?checkpoint.answers:{};
  const serverAnswers=Object.fromEntries(Object.entries(savedAnswers).filter(([key])=>!key.startsWith('_')));
  selectiveInvite.revision=Number(result.revision??checkpoint.revision)||0;
+ selectiveInvite.gates=Array.isArray(result.gate_scales)?result.gate_scales:['hads','sas','quiprs'];
  ST.flow='questionnaires_bound_'+QL.draftKey(selectiveSelection,selectiveInvite.token);
  let local=null;try{local=JSON.parse(localStorage.getItem('apathy-fe-clean-v2-'+ST.flow)||'null');}catch(_){}
  const samePhone=local?.answers?.contact_phone===selectiveInvite.phone;

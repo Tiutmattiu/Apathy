@@ -5,7 +5,7 @@ async function setup(scales=['hads','gas'],options={}){
  let revision=options.checkpoint?.revision||0,blocked=false,checkpoint=options.checkpoint;
  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.hostname==='apathy.test'){const file=u.pathname==='/'?'index.html':u.pathname.slice(1);return route.fulfill({body:await fs.readFile(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
   if(route.request().method()!=='POST'){if(u.searchParams.get('action')==='health')return route.fulfill({contentType:'text/javascript',body:`${u.searchParams.get('callback')}(${JSON.stringify({ok:true,supported_events:['questionnaire_supplement','mri_sas_supplement']})})`});return route.abort();}const p=JSON.parse(route.request().postData());calls.push(p);let data;
-  if(p.action==='invite_open')data={ok:true,masked_phone:'****4567',scales,verified:p.phone==='91234567',...(p.phone==='91234567'?{checkpoint,blocked,revision,completed:!!options.completed}:{} )};
+  if(p.action==='invite_open')data={ok:true,masked_phone:'****4567',scales,verified:p.phone==='91234567',...(p.phone==='91234567'?{checkpoint,blocked,revision,gate_scales:options.gates,completed:!!options.completed}:{} )};
   else if(p.action==='invite_checkpoint'){blocked=options.block?{scale:p.scale}:null;checkpoint={answers:p.answers,step:p.step,revision:++revision};data={ok:true,revision,blocked};if(options.conflict){options.conflict=false;return route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({ok:false,error_code:'INVITE_REVISION_CONFLICT',message:'保存版本已更新，請重新讀取保存進度。'})});}}
   else if(p.action==='staff_invite_create')data={ok:true,token:'fixture-token'};
   else data={ok:true,submission_id:p.submission_id,sheet:p.form_type==='mri'?'mri_raw':'backfill_raw',row:999};
@@ -120,5 +120,20 @@ test('mobile QUIP 28 saves No and Yes and advances exactly once even with a manu
   await app.page.getByText('QUIP　28／252',{exact:true}).waitFor();
   await checkChoice('是',1,true);
   assert.equal(app.calls.filter(p=>p.action==='invite_checkpoint').length,0);
+ }finally{await app.close();}
+});
+
+test('PD invitation checks QUIP when the server declares it a gate',async()=>{
+ const bank={};require('node:vm').runInNewContext(require('node:fs').readFileSync(path.join(root,'question-bank.js'),'utf8'),{window:bank});
+ const items=[...bank.APATHY_QUESTION_BANK.quip.matrixCells,...bank.APATHY_QUESTION_BANK.quip.additionalItems];
+ const answers={participant_name:'Fixture',contact_phone:'91234567',age_years:65,gender:'M'};
+ for(const item of items.slice(0,-1))answers[item.name]=0;
+ const app=await setup(['quip','gas'],{gates:['quip'],checkpoint:{answers,step:3+items.length-1,revision:1},block:true});
+ try{
+  await verify(app);
+  await app.page.getByRole('button',{name:'有',exact:true}).click();
+  await app.page.getByRole('button',{name:'否',exact:true}).click();
+  await app.page.getByRole('heading',{name:'問卷已結束'}).waitFor();
+  assert.deepEqual(app.calls.filter(p=>p.action==='invite_checkpoint').map(p=>p.scale),['quip']);
  }finally{await app.close();}
 });

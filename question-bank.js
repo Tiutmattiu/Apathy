@@ -555,8 +555,8 @@ window.APATHY_QUESTION_BANK = Object.freeze({
         "item": 3,
         "name": "sas03_score",
         "responseName": "sas03_response",
-        "fullLabel": "您是否擔心自己的情況？",
-        "backfillLabel": "03 擔心自己的情況",
+        "fullLabel": "您是否關心自己的情況？",
+        "backfillLabel": "03 關心自己的情況",
         "responseOptions": [
           {
             "value": "not_at_all",
